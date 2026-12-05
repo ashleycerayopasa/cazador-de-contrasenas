@@ -285,3 +285,206 @@ class CofreMaldito(Cofre):
 
     def mensaje(self):
         return "La cerradura rechaza la clave... ¡El cofre estaba maldito!"
+
+
+# ============================================================
+# CLASE JUEGOCAZADOR
+# ============================================================
+
+# Clase JuegoCazador: administra el puntaje, controla el flujo del
+# juego, maneja las excepciones y permite jugar varias rondas.
+class JuegoCazador:
+
+    LINEA = "=" * 62
+    SEPARADOR = "-" * 62
+
+    def __init__(self):
+        self._cazador = "Cazador"
+        self._puntaje = 0
+        self._ronda = 0
+        self._historial = []
+
+    # Muestra el título del juego y las reglas básicas.
+    def mostrar_bienvenida(self):
+        print(self.LINEA)
+        print("              CAZADOR DE CONTRASEÑAS")
+        print(self.LINEA)
+        print("Genera contraseñas al azar para abrir cofres del tesoro.")
+        print("Una contraseña válida debe tener:")
+        print(f"  - Mínimo {Contraseña.LONGITUD_MINIMA} caracteres")
+        print("  - Mayúscula, minúscula, número y carácter especial")
+        print(f"    Especiales: {Contraseña.ESPECIALES}")
+        print("  - Ningún carácter repetido")
+        print()
+        print("Cofres: Común +10 | Raro +25 | Legendario +50")
+        print("        Maldito -20 (si la contraseña es inválida)")
+        print("Consejo: más longitud da mejores cofres, pero también")
+        print("         más riesgo de repetir caracteres.")
+        print(self.LINEA)
+
+        nombre = input("Nombre del cazador: ").strip()
+        if nombre:
+            self._cazador = nombre
+        print(f"\n¡Bienvenido(a), {self._cazador}! Que empiece la cacería.")
+        registro.info("Inicio de partida | cazador: %s", self._cazador)
+
+    # Convierte el texto ingresado a un entero válido para la longitud.
+    # Si el texto no es numérico, la excepción personalizada se encadena
+    # con "from error" para conservar el ValueError original como causa.
+    @staticmethod
+    def convertir_longitud(texto):
+        try:
+            longitud = int(texto)
+        except ValueError as error:
+            raise EntradaNoNumericaError(texto) from error
+        return Contraseña.validar_longitud(longitud)
+
+    # Pide la longitud hasta que el usuario ingrese un valor válido.
+    def pedir_longitud(self):
+        while True:
+            texto = input(
+                f"Longitud de la contraseña "
+                f"({Contraseña.LONGITUD_MINIMA}-"
+                f"{Contraseña.LONGITUD_MAXIMA}): "
+            ).strip()
+            try:
+                return self.convertir_longitud(texto)
+            except EntradaNoNumericaError as error:
+                print(f"  [Dato no numérico] {error}")
+                # __cause__ guarda la excepción original encadenada.
+                registro.warning(
+                    "Dato no numérico: %r | causa original: %s: %s",
+                    texto, type(error.__cause__).__name__, error.__cause__
+                )
+            except LongitudInvalidaError as error:
+                print(f"  [Longitud inválida] {error}")
+                registro.warning("Longitud inválida: %s", error.longitud)
+
+    # Ejecuta una ronda completa: generar, validar, abrir cofre y sumar.
+    def jugar_ronda(self):
+        self._ronda += 1
+        print(f"\n{self.SEPARADOR}")
+        print(f"RONDA {self._ronda}")
+        print(self.SEPARADOR)
+
+        longitud = self.pedir_longitud()
+        contraseña = Contraseña(longitud)
+        print(f"Contraseña generada: {contraseña}")
+
+        # La validación lanza una excepción si la contraseña falla;
+        # en ese caso se abre el cofre maldito.
+        try:
+            contraseña.validar()
+        except ContraseñaInvalidaError as error:
+            print("Resultado: CONTRASEÑA INVÁLIDA")
+            for falla in error.fallas:
+                print(f"  x Falta: {falla}")
+            registro.warning(
+                "Ronda %d | contraseña inválida %s | %s",
+                self._ronda, error.contraseña, "; ".join(error.fallas)
+            )
+            cofre = CofreMaldito()
+        else:
+            calidad = contraseña.calcular_calidad()
+            print(f"Resultado: CONTRASEÑA VÁLIDA (calidad {calidad}/100)")
+            cofre = Cofre.elegir_aleatorio(calidad)
+
+        # Polimorfismo: el juego no necesita saber qué cofre es,
+        # solo llama a abrir() y mensaje().
+        puntos = cofre.abrir()
+        self._puntaje += puntos
+        self._historial.append((self._ronda, contraseña.valor, cofre))
+
+        print(f"\n>> {cofre}")
+        print(f"   {cofre.mensaje()}")
+        print(f"   Puntos acumulados: {self._puntaje}")
+        registro.info(
+            "Ronda %d | longitud %d | cofre %s (%+d) | puntaje %d",
+            self._ronda, longitud, cofre.tipo, puntos, self._puntaje
+        )
+
+    # Pregunta si se desea seguir jugando y valida la respuesta.
+    def preguntar_continuar(self):
+        while True:
+            respuesta = input("\n¿Desea generar otra contraseña? (S/N): ")
+            try:
+                return self.interpretar_respuesta(respuesta)
+            except OpcionInvalidaError as error:
+                print(f"  [Opción inválida] {error}")
+                registro.warning("Opción inválida: %r", respuesta.strip())
+
+    # Convierte la respuesta a True (sí) o False (no).
+    @staticmethod
+    def interpretar_respuesta(respuesta):
+        respuesta = respuesta.strip().lower()
+        if respuesta in ("s", "si", "sí"):
+            return True
+        if respuesta in ("n", "no"):
+            return False
+        raise OpcionInvalidaError(respuesta)
+
+    # Muestra el resumen de todas las rondas jugadas.
+    def mostrar_resumen(self):
+        print(f"\n{self.LINEA}")
+        print(f"RESUMEN DE LA CACERÍA DE {self._cazador.upper()}")
+        print(self.LINEA)
+
+        if not self._historial:
+            print("No se jugó ninguna ronda.")
+        else:
+            for ronda, clave, cofre in self._historial:
+                print(f"Ronda {ronda:>2} | {cofre.tipo:<10} | "
+                      f"{cofre.abrir():>+4} | {clave}")
+
+            print(self.SEPARADOR)
+            for clase in (CofreComun, CofreRaro,
+                          CofreLegendario, CofreMaldito):
+                cantidad = sum(
+                    1 for _, _, c in self._historial
+                    if isinstance(c, clase)
+                )
+                print(f"Cofres {clase().tipo:<11}: {cantidad}")
+
+        print(self.SEPARADOR)
+        print(f"PUNTAJE FINAL: {self._puntaje} puntos")
+        print(f"Registro de eventos: {ARCHIVO_LOG.name}")
+        print("¡Gracias por jugar al Cazador de Contraseñas!")
+        print(self.LINEA)
+        registro.info(
+            "Fin de partida | rondas: %d | puntaje final: %d",
+            len(self._historial), self._puntaje
+        )
+
+    # Controla el flujo general del juego.
+    def iniciar(self):
+        try:
+            self.mostrar_bienvenida()
+            while True:
+                try:
+                    self.jugar_ronda()
+                except (KeyboardInterrupt, EOFError):
+                    raise
+                except Exception:
+                    # Cualquier error no previsto queda en el log con su
+                    # traza completa y el juego continúa.
+                    registro.exception("Error inesperado en la ronda %d",
+                                       self._ronda)
+                    print("Ocurrió un error inesperado; quedó guardado "
+                          "en el registro. El juego continúa.")
+                if not self.preguntar_continuar():
+                    break
+        except (KeyboardInterrupt, EOFError):
+            # Permite cerrar el juego con Ctrl+C sin mostrar errores.
+            print("\n\nJuego interrumpido por el usuario.")
+            registro.warning("Juego interrumpido por el usuario")
+        finally:
+            self.mostrar_resumen()
+
+
+# ============================================================
+# EJECUCIÓN DEL PROGRAMA
+# ============================================================
+
+if __name__ == "__main__":
+    juego = JuegoCazador()
+    juego.iniciar()
