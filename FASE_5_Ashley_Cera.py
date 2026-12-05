@@ -207,3 +207,81 @@ class Contraseña:
 
     def __len__(self):
         return self._longitud
+
+
+# ============================================================
+# JERARQUÍA DE COFRES (HERENCIA Y POLIMORFISMO)
+# ============================================================
+
+# Clase Cofre: clase base abstracta de todos los cofres.
+class Cofre(ABC):
+
+    def __init__(self, tipo, puntos):
+        self._tipo = tipo
+        self._puntos = puntos
+
+    # Abre el cofre y devuelve los puntos que otorga (o resta).
+    def abrir(self):
+        return self._puntos
+
+    # Método polimórfico: cada tipo de cofre muestra su propio mensaje.
+    @abstractmethod
+    def mensaje(self):
+        pass
+
+    @property
+    def tipo(self):
+        return self._tipo
+
+    # Sobrecarga de __str__ para describir el cofre con print().
+    def __str__(self):
+        signo = "+" if self._puntos >= 0 else ""
+        return f"Cofre {self._tipo} ({signo}{self._puntos} puntos)"
+
+    # Elige un cofre positivo al azar. Las probabilidades dependen de
+    # la calidad de la contraseña: más calidad, más opción de cofres
+    # raros y legendarios.
+    @staticmethod
+    def elegir_aleatorio(calidad):
+        if calidad >= 75:
+            pesos = [20, 40, 40]
+        elif calidad >= 50:
+            pesos = [45, 40, 15]
+        else:
+            pesos = [70, 25, 5]
+
+        tipos = [CofreComun, CofreRaro, CofreLegendario]
+        clase = Contraseña._azar.choices(tipos, weights=pesos)[0]
+        return clase()
+
+
+class CofreComun(Cofre):
+    def __init__(self):
+        super().__init__("Común", 10)
+
+    def mensaje(self):
+        return "Un cofre de madera se abre. Algo es algo."
+
+
+class CofreRaro(Cofre):
+    def __init__(self):
+        super().__init__("Raro", 25)
+
+    def mensaje(self):
+        return "Un cofre de plata brilla al abrirse. ¡Buen hallazgo!"
+
+
+class CofreLegendario(Cofre):
+    def __init__(self):
+        super().__init__("Legendario", 50)
+
+    def mensaje(self):
+        return "¡Un cofre de oro! El tesoro legendario es tuyo."
+
+
+class CofreMaldito(Cofre):
+    def __init__(self):
+        super().__init__("Maldito", -20)
+
+    def mensaje(self):
+        return "La cerradura rechaza la clave... ¡El cofre estaba maldito!"
