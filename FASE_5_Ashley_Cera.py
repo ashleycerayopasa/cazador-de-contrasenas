@@ -94,3 +94,116 @@ class OpcionInvalidaError(ErrorCazador):
         super().__init__(
             f"'{opcion}' no es una opción válida. Responda S o N."
         )
+
+
+# ============================================================
+# CLASE CONTRASEÑA
+# ============================================================
+
+# Clase Contraseña: se encarga de generar y validar contraseñas.
+class Contraseña:
+
+    # Grupos de caracteres que exige el enunciado.
+    MAYUSCULAS = string.ascii_uppercase
+    MINUSCULAS = string.ascii_lowercase
+    NUMEROS = string.digits
+    ESPECIALES = "¿¡?=)(/¨*+-%&$#!"
+
+    # Conjunto total del que se eligen los caracteres (78 en total).
+    CARACTERES = MAYUSCULAS + MINUSCULAS + NUMEROS + ESPECIALES
+
+    # Límites de longitud: el mínimo lo fija el enunciado y el máximo
+    # es la cantidad de caracteres distintos disponibles, ya que una
+    # contraseña más larga obligatoriamente repetiría alguno.
+    LONGITUD_MINIMA = 8
+    LONGITUD_MAXIMA = len(CARACTERES)
+
+    # Generador aleatorio del sistema operativo: su secuencia no se
+    # puede predecir, a diferencia de random.random().
+    _azar = secrets.SystemRandom()
+
+    def __init__(self, longitud):
+        self._longitud = self.validar_longitud(longitud)
+        self._valor = self._generar()
+
+    # Verifica que la longitud sea un entero dentro del rango permitido.
+    @classmethod
+    def validar_longitud(cls, longitud):
+        if not cls.LONGITUD_MINIMA <= longitud <= cls.LONGITUD_MAXIMA:
+            raise LongitudInvalidaError(
+                longitud, cls.LONGITUD_MINIMA, cls.LONGITUD_MAXIMA
+            )
+        return longitud
+
+    # Genera la contraseña: cada posición se escoge al azar y de forma
+    # independiente entre los 78 caracteres, sin ningún orden fijo.
+    # Por eso la contraseña puede salir válida o inválida: ahí está
+    # el reto del cazador.
+    def _generar(self):
+        return "".join(
+            self._azar.choice(self.CARACTERES)
+            for _ in range(self._longitud)
+        )
+
+    # Revisa cada requisito y devuelve la lista de los que no se cumplen.
+    def revisar_requisitos(self):
+        fallas = []
+
+        if len(self._valor) < self.LONGITUD_MINIMA:
+            fallas.append(
+                f"tener mínimo {self.LONGITUD_MINIMA} caracteres"
+            )
+
+        if not any(c in self.MAYUSCULAS for c in self._valor):
+            fallas.append("al menos una letra mayúscula")
+
+        if not any(c in self.MINUSCULAS for c in self._valor):
+            fallas.append("al menos una letra minúscula")
+
+        if not any(c in self.NUMEROS for c in self._valor):
+            fallas.append("al menos un número")
+
+        if not any(c in self.ESPECIALES for c in self._valor):
+            fallas.append("al menos un carácter especial")
+
+        repetidos = sorted(
+            {c for c in self._valor if self._valor.count(c) > 1}
+        )
+        if repetidos:
+            fallas.append(
+                "no repetir caracteres (se repite: "
+                + " ".join(repetidos) + ")"
+            )
+
+        return fallas
+
+    # Valida la contraseña: si tiene fallas lanza la excepción
+    # ContraseñaInvalidaError para que el juego decida qué hacer.
+    def validar(self):
+        fallas = self.revisar_requisitos()
+        if fallas:
+            raise ContraseñaInvalidaError(self._valor, fallas)
+        return True
+
+    # Calcula la calidad (0 a 100) según la longitud y la cantidad
+    # de caracteres especiales. A mayor calidad, mejores cofres.
+    def calcular_calidad(self):
+        especiales = sum(1 for c in self._valor if c in self.ESPECIALES)
+        return min(100, self._longitud * 4 + especiales * 5)
+
+    # Propiedades de solo lectura (encapsulamiento).
+    @property
+    def valor(self):
+        return self._valor
+
+    @property
+    def longitud(self):
+        return self._longitud
+
+    # Sobrecarga de métodos especiales: permiten usar print() y len()
+    # directamente sobre el objeto.
+    def __str__(self):
+        return self._valor
+
+    def __len__(self):
+        return self._longitud
